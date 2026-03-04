@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.Font?>
+
+<BorderPane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="600.0" prefWidth="800.0" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.lab3.Controller">
+    <center>
+        <ImageView fx:id="imageView" fitHeight="450.0" fitWidth="600.0" pickOnBounds="true" preserveRatio="true" BorderPane.alignment="CENTER" />
+    </center>
+    <bottom>
+        <VBox alignment="CENTER" spacing="15.0" BorderPane.alignment="CENTER">
+            <children>
+                <HBox alignment="CENTER" spacing="15.0">
+                    <children>
+                        <Button fx:id="firstButton" mnemonicParsing="false" onAction="#onFirst" text="«" />
+                        <Button fx:id="prevButton" mnemonicParsing="false" onAction="#onPrevious" text="‹" />
+                        <Button fx:id="nextButton" mnemonicParsing="false" onAction="#onNext" text="›" />
+                        <Button fx:id="lastButton" mnemonicParsing="false" onAction="#onLast" text="»" />
+                    </children>
+                </HBox>
+
+                <HBox alignment="CENTER" spacing="30.0">
+                    <children>
+                        <Label fx:id="positionLabel" text="0 из 0">
+                            <font>
+                                <Font size="16.0" />
+                            </font>
+                        </Label>
+                        <Label fx:id="fileInfoLabel" text="Информация о файле">
+                            <font>
+                                <Font size="14.0" />
+                            </font>
+                        </Label>
+                    </children>
+                </HBox>
+            </children>
+        </VBox>
+    </bottom>
+</BorderPane>
