@@ -1,12 +1,12 @@
 package com.lab3;
 
-import javafx.animation.FadeTransition;
-import javafx.animation.ScaleTransition;
+import javafx.animation.*;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.control.Label;
+import javafx.scene.control.ComboBox;
 import javafx.util.Duration;
 
 import java.net.URL;
@@ -20,73 +20,48 @@ public class Controller implements Initializable {
     private Label positionLabel;
     @FXML
     private Label fileInfoLabel;
+    @FXML
+    private ComboBox<String> filterComboBox;
+    @FXML
+    private ComboBox<String> animationComboBox;
 
     private Model model;
     private ImageIterator iterator;
+    private Timeline slideshowTimeline;
+    private boolean isPlaying = false;
+    private String currentAnimationType = "Чередование";
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
         try {
             model = new Model();
 
+            // Загружаем изображения
             URL imagesUrl = getClass().getResource("/images");
 
             if (imagesUrl == null) {
-                imagesUrl = getClass().getResource("/com/lab3/images");
-
-                if (imagesUrl == null) {
-                    imagesUrl = getClass().getResource("images");
-                }
-            }
-
-            if (imagesUrl == null) {
-                System.err.println("НЕ НАЙДЕНА ПАПКА С ИЗОБРАЖЕНИЯМИ!");
-                System.err.println("Проверенные пути:");
-                System.err.println("- /images");
-                System.err.println("- /com/lab3/images");
-                System.err.println("- images (относительно класса)");
-
-                // Для отладки выведем все ресурсы
-                System.out.println("ClassLoader resources:");
-                try {
-                    java.util.Enumeration<URL> resources_list = getClass().getClassLoader().getResources("");
-                    while (resources_list.hasMoreElements()) {
-                        System.out.println(resources_list.nextElement());
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-
                 fileInfoLabel.setText("ОШИБКА: Папка images не найдена!");
                 return;
             }
 
-            // Преобразуем URL в путь к файловой системе
             String imageFolderPath = imagesUrl.getPath();
+            if (imageFolderPath.startsWith("/") && System.getProperty("os.name").toLowerCase().contains("windows")) {
+                imageFolderPath = imageFolderPath.substring(1);
+            }
 
-            // Декодируем путь (убираем %20, %D0 и т.д.)
             try {
                 imageFolderPath = java.net.URLDecoder.decode(imageFolderPath, "UTF-8");
             } catch (Exception e) {
                 e.printStackTrace();
             }
 
-            // Для Windows убираем первый слеш
-            if (imageFolderPath.startsWith("/") && System.getProperty("os.name").toLowerCase().contains("windows")) {
-                imageFolderPath = imageFolderPath.substring(1);
-            }
-
-            System.out.println("Путь к изображениям: " + imageFolderPath);
-            System.out.println("Папка существует: " + new java.io.File(imageFolderPath).exists());
-
-            // Загружаем изображения
             iterator = model.loadImagesFromFolder(imageFolderPath);
 
-            if (iterator.getTotalCount() == 0) {
-                System.out.println("В папке нет изображений!");
-                // Попробуем загрузить напрямую из ресурсов как файлы
-                loadImagesDirectly();
-            }
+            // Настройка комбобоксов
+            setupComboBoxes();
+
+            // Создаем таймер для слайд-шоу
+            createSlideshowTimeline();
 
             updateView();
 
@@ -96,30 +71,79 @@ public class Controller implements Initializable {
         }
     }
 
-    // Запасной метод загрузки изображений прямо из ресурсов
-    private void loadImagesDirectly() {
-        try {
-            System.out.println("Пробуем загрузить изображения напрямую...");
+    private void setupComboBoxes() {
+        // Фильтр
+        filterComboBox.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
+            applyFilter(newVal);
+        });
+        filterComboBox.getSelectionModel().selectFirst();
 
-            // Проверяем, есть ли файлы 1.png, 2.png, 3.png в ресурсах
-            String[] imageNames = {"1.png", "2.png", "3.png"};
-            List<java.io.File> tempFiles = new ArrayList<>();
+        // Анимация
+        animationComboBox.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
+            currentAnimationType = newVal;
+        });
+        animationComboBox.getSelectionModel().selectFirst();
+    }
 
-            for (String imageName : imageNames) {
-                URL imageUrl = getClass().getResource("/images/" + imageName);
-                if (imageUrl == null) {
-                    imageUrl = getClass().getResource("/com/lab3/images/" + imageName);
-                }
+    private void applyFilter(String filterType) {
+        if (iterator == null) return;
 
-                if (imageUrl != null) {
-                    System.out.println("Найдено изображение: " + imageUrl);
-                    // Создаем временный файл или используем прямо URL
-                    // Для простоты будем использовать прямо URL в итераторе
-                }
-            }
+        List<String> extensions = new ArrayList<>();
 
-        } catch (Exception e) {
-            e.printStackTrace();
+        switch (filterType) {
+            case "PNG только":
+                extensions.add("png");
+                break;
+            case "JPG только":
+                extensions.add("jpg");
+                extensions.add("jpeg");
+                break;
+            case "Все форматы":
+            default:
+                extensions.clear(); // пустой список = все форматы
+                break;
+        }
+
+        iterator.setFilter(extensions);
+
+        // Показываем первое изображение после фильтрации
+        if (iterator.getTotalCount() > 0) {
+            Image firstImage = iterator.first();
+            imageView.setImage(firstImage);
+            updateInfo();
+        } else {
+            imageView.setImage(null);
+            fileInfoLabel.setText("Нет изображений по фильтру");
+            positionLabel.setText("0 из 0");
+        }
+    }
+
+    private void createSlideshowTimeline() {
+        slideshowTimeline = new Timeline(
+                new KeyFrame(Duration.seconds(2), event -> {
+                    if (iterator != null && iterator.getTotalCount() > 0) {
+                        Image nextImage = iterator.next();
+                        changeImageWithAnimation(nextImage);
+                        updateInfo();
+                    }
+                })
+        );
+        slideshowTimeline.setCycleCount(Timeline.INDEFINITE);
+    }
+
+    @FXML
+    private void onPlay() {
+        if (!isPlaying && iterator != null && iterator.getTotalCount() > 0) {
+            slideshowTimeline.play();
+            isPlaying = true;
+        }
+    }
+
+    @FXML
+    private void onPause() {
+        if (isPlaying) {
+            slideshowTimeline.stop();
+            isPlaying = false;
         }
     }
 
@@ -172,15 +196,34 @@ public class Controller implements Initializable {
     }
 
     private void changeImageWithAnimation(Image newImage) {
-        if (iterator.getCurrentIndex() % 2 == 0) {
-            applyFadeTransition(newImage);
-        } else {
-            applyScaleTransition(newImage);
+        String animationType = currentAnimationType;
+
+        switch (animationType) {
+            case "Исчезание":
+                applyFadeTransition(newImage);
+                break;
+            case "Масштабирование":
+                applyScaleTransition(newImage);
+                break;
+            case "Сдвиг":
+                applyTranslateTransition(newImage);
+                break;
+            case "Чередование":
+            default:
+                // Чередуем анимации
+                if (iterator.getCurrentIndex() % 3 == 0) {
+                    applyFadeTransition(newImage);
+                } else if (iterator.getCurrentIndex() % 3 == 1) {
+                    applyScaleTransition(newImage);
+                } else {
+                    applyTranslateTransition(newImage);
+                }
+                break;
         }
     }
 
     private void applyFadeTransition(Image newImage) {
-        FadeTransition ft = new FadeTransition(Duration.millis(500), imageView);
+        FadeTransition ft = new FadeTransition(Duration.millis(800), imageView);
         ft.setFromValue(0.0);
         ft.setToValue(1.0);
         imageView.setImage(newImage);
@@ -188,12 +231,29 @@ public class Controller implements Initializable {
     }
 
     private void applyScaleTransition(Image newImage) {
-        ScaleTransition st = new ScaleTransition(Duration.millis(500), imageView);
-        st.setFromX(0.8);
-        st.setFromY(0.8);
+        ScaleTransition st = new ScaleTransition(Duration.millis(800), imageView);
+        st.setFromX(0.7);
+        st.setFromY(0.7);
         st.setToX(1.0);
         st.setToY(1.0);
         imageView.setImage(newImage);
         st.play();
+    }
+
+    private void applyTranslateTransition(Image newImage) {
+        // Сдвиг слева направо
+        TranslateTransition tt = new TranslateTransition(Duration.millis(800), imageView);
+        tt.setFromX(-50);
+        tt.setToX(0);
+
+        // Одновременно с появлением
+        FadeTransition ft = new FadeTransition(Duration.millis(800), imageView);
+        ft.setFromValue(0.0);
+        ft.setToValue(1.0);
+
+        imageView.setImage(newImage);
+
+        ParallelTransition pt = new ParallelTransition(imageView, tt, ft);
+        pt.play();
     }
 }

@@ -4,7 +4,7 @@ import javafx.scene.image.Image;
 import java.io.File;
 import java.util.*;
 
-// --- Интерфейсы паттерна Итератор ---
+//Интерфейсы паттерна Итератор
 interface ImageIterator {
     boolean hasNext();
     boolean hasPrevious();
@@ -15,15 +15,16 @@ interface ImageIterator {
     int getCurrentIndex();
     int getTotalCount();
     String getCurrentFileName();
-    void setFilter(List<String> extensions); // Оставляем для совместимости, но не используем
+    void setFilter(List<String> extensions);
     void loadImages(String folderPath);
+    void reset(); // Сброс итератора в начало
 }
 
 interface ImageAggregate {
     ImageIterator createIterator();
 }
 
-// --- Реализация модели (Model) ---
+//Реализация модели (Model)
 public class Model implements ImageAggregate {
     private List<File> allImages = new ArrayList<>();
     private List<File> filteredImages = new ArrayList<>();
@@ -32,6 +33,7 @@ public class Model implements ImageAggregate {
     // Внутренний класс - реализация итератора
     private class ConcreteImageIterator implements ImageIterator {
         private int currentIndex = 0;
+        private List<String> currentFilter = new ArrayList<>();
 
         @Override
         public boolean hasNext() {
@@ -89,9 +91,36 @@ public class Model implements ImageAggregate {
 
         @Override
         public void setFilter(List<String> extensions) {
-            // Метод оставляем, но не используем в интерфейсе
+            currentFilter = extensions != null ? extensions : new ArrayList<>();
+            applyFilter();
+        }
+
+        private void applyFilter() {
             filteredImages.clear();
-            filteredImages.addAll(allImages);
+
+            if (currentFilter.isEmpty()) {
+                // Если фильтр пустой - показываем все
+                filteredImages.addAll(allImages);
+            } else {
+                for (File file : allImages) {
+                    String fileName = file.getName().toLowerCase();
+                    for (String ext : currentFilter) {
+                        if (fileName.endsWith(ext.toLowerCase())) {
+                            filteredImages.add(file);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Сбрасываем индекс, если он вышел за границы
+            if (currentIndex >= filteredImages.size()) {
+                currentIndex = filteredImages.isEmpty() ? 0 : filteredImages.size() - 1;
+            }
+        }
+
+        @Override
+        public void reset() {
             currentIndex = 0;
         }
 
@@ -117,13 +146,12 @@ public class Model implements ImageAggregate {
                     }
                 }
             }
+
             // Сортируем по имени
             allImages.sort(Comparator.comparing(File::getName));
 
-            // Показываем все изображения
-            filteredImages.clear();
-            filteredImages.addAll(allImages);
-            currentIndex = 0;
+            // Применяем текущий фильтр (если есть)
+            applyFilter();
         }
 
         private Image loadImage(File file) {
